@@ -136,6 +136,20 @@ export function farmPlan(p: Protocol): string[] {
   ];
 }
 
+/** Steps for a watchlist row that is excluded from the ranked board.
+ *  These are not a farming guide — they say why there is nothing to
+ *  farm here. Every step is 20 to 600 characters, matching the gate's
+ *  farm_steps rule, so an excluded row still carries a valid steps array. */
+export function excludedFarmSteps(p: Protocol, reason: ExclusionReason): string[] {
+  const chains = p.chains.length > 0 ? p.chains.join(", ") : "its home chain";
+  return [
+    `Do not farm ${p.name} for a token launch — ${exclusionExplanation(reason)}`,
+    `The product is ${p.category} on ${chains}; its token, if any, is not a new launch to farm.`,
+    `Check ${p.name}'s official site and docs before assuming any rewards program exists — the snapshot does not confirm one.`,
+    `If a new token is ever announced, re-check eligibility: it would need no prior token signal and a launchable product.`,
+  ];
+}
+
 // ---------------------------------------------------------------------------
 // Farm economics — stated assumptions, applied identically to every row.
 // ---------------------------------------------------------------------------

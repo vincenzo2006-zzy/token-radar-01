@@ -22,8 +22,11 @@ function check(name, ok, detail = "") {
   }
 }
 
-const board = JSON.parse(readFileSync(join(ROOT, "board.json"), "utf8"));
-const dossier = JSON.parse(readFileSync(join(ROOT, "dossier.json"), "utf8"));
+const OUT = join(ROOT, "out");
+// Run main.ts first so out/ holds the grader's output layout:
+//   node main.ts --input ../kit/token-radar-01-kit/input/snapshot.json --out out
+const board = JSON.parse(readFileSync(join(OUT, "board.json"), "utf8"));
+const dossier = JSON.parse(readFileSync(join(OUT, "dossier.json"), "utf8"));
 const snapshot = JSON.parse(
   readFileSync(
     join(ROOT, "../kit/token-radar-01-kit/input/snapshot.json"),
@@ -65,13 +68,44 @@ check(
 );
 const excluded = board.rows.filter((r) => !r.eligible);
 check(
-  "excluded rows carry a reason and no implied value",
-  excluded.every((r) => r.exclusion_reason && r.implied_value_usd === null && r.farm_plan === null),
+  "excluded rows carry a reason, implied 0, exclusion steps, verdict excluded",
+  excluded.every(
+    (r) =>
+      r.exclusion_reason &&
+      r.implied_value_usd === 0 &&
+      Array.isArray(r.farm_steps) &&
+      r.farm_steps.length >= 3 &&
+      r.farm &&
+      r.farm.verdict === "excluded",
+  ),
 );
 check(
   "excluded rows are only watchlist members",
   excluded.every((r) => r.watchlist),
   `excluded=${excluded.length}`,
+);
+check(
+  "every row carries farm_steps (3-12 steps, each 20-600 chars)",
+  board.rows.every(
+    (r) =>
+      Array.isArray(r.farm_steps) &&
+      r.farm_steps.length >= 3 &&
+      r.farm_steps.length <= 12 &&
+      r.farm_steps.every((s) => typeof s === "string" && s.length >= 20 && s.length <= 600),
+  ),
+);
+check(
+  "whole board ranks 1..N exactly once, sorted by implied value desc",
+  (() => {
+    const ranks = board.rows.map((r) => r.rank).sort((a, b) => a - b);
+    const ranksOk = ranks.every((v, i) => v === i + 1);
+    const sortedOk = board.rows.every(
+      (r, i, a) => i === 0 || a[i - 1].implied_value_usd >= r.implied_value_usd,
+    );
+    const notAllSame = new Set(board.rows.map((r) => r.implied_value_usd)).size > 1;
+    const wholeOk = board.rows.every((r) => Number.isInteger(r.implied_value_usd));
+    return ranksOk && sortedOk && notAllSame && wholeOk;
+  })(),
 );
 check(
   "board rows match snapshot slugs",
@@ -97,11 +131,39 @@ check(
   readme.includes("make.fun/badge/token-radar-01.svg") && readme.includes("/rank.svg") && readme.includes("/reward.svg"),
 );
 for (const f of ["dashboard/index.html", "dashboard/app.js", "dashboard/app.css", "dashboard/data.js"]) {
-  check(`dashboard file exists: ${f}`, existsSync(join(ROOT, f)));
+  check(`output dashboard file exists: ${f}`, existsSync(join(OUT, f)));
 }
+check(
+  "output dashboard names no http(s) address",
+  ["dashboard/index.html", "dashboard/app.css", "dashboard/app.js", "dashboard/data.js"].every(
+    (f) => !/https?:\/\//.test(readFileSync(join(OUT, f), "utf8")),
+  ),
+);
+check(
+  "output dashboard under 4 MiB",
+  ["dashboard/index.html", "dashboard/app.css", "dashboard/app.js", "dashboard/data.js"].reduce(
+    (n, f) => n + statSync(join(OUT, f)).size,
+    0,
+  ) < 4 * 1024 * 1024,
+);
+check("board.json under 8 MiB", statSync(join(OUT, "board.json")).size < 8 * 1024 * 1024);
+check("dossier.json under 1536 KiB", statSync(join(OUT, "dossier.json")).size < 1536 * 1024);
 for (const f of ["screenshots/1-board.png", "screenshots/2-detail.png", "screenshots/3-filtered.png"]) {
   check(`screenshot exists and non-empty: ${f}`, existsSync(join(ROOT, f)) && statSync(join(ROOT, f)).size > 10_000, existsSync(join(ROOT, f)) ? `${statSync(join(ROOT, f)).size} bytes` : "missing");
 }
+const outShots = readdirSync(join(OUT, "screenshots")).filter((f) => f.endsWith(".png"));
+check("output screenshots: 3-4 PNGs", outShots.length >= 3 && outShots.length <= 4, `${outShots.length} files`);
+check(
+  "output screenshots within gate limits (<=512 KiB, long side <=1440, short side >=800)",
+  outShots.every((f) => {
+    const p = join(OUT, "screenshots", f);
+    if (statSync(p).size > 512 * 1024) return false;
+    const buf = readFileSync(p);
+    const w = buf.readUInt32BE(16);
+    const h = buf.readUInt32BE(20);
+    return Math.max(w, h) <= 1440 && Math.min(w, h) >= 800;
+  }),
+);
 const secretPattern = /(sk-ant-|sk-proj-|sk-svcacct-|AIza[0-9A-Za-z_-]{10,}|ghp_[0-9A-Za-z]{20,})/;
 const allFiles = [];
 (function walk(dir) {

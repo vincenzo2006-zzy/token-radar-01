@@ -130,7 +130,8 @@
         '<h2>' + esc(r.name) + '</h2><p class="meta">' + esc(r.category) + ' · TVL ' + money(r.tvl_usd) +
         ' · ' + esc(r.chains.join(", ")) + '</p>' +
         '<div class="warnbox"><b>Excluded from the ranked board.</b><br>' + esc(r.exclusion_explanation || "") + '</div>' +
-        '<h3>Why it is listed anyway</h3><p>It is on the 40-protocol watchlist, so the board covers the whole watchlist — flagged, not ranked. No implied value and no farm plan: there is no token launch to farm here.</p>';
+        '<h3>Why it is listed anyway</h3><p>It is on the 40-protocol watchlist, so the board covers the whole watchlist — flagged, not ranked. Implied launch value is 0: the value model does not apply to a product whose token already exists or cannot launch. There is no token launch to farm here.</p>' +
+        '<h3>What to do instead</h3><ol>' + (r.farm_steps || []).map(function (s) { return "<li>" + esc(s) + "</li>"; }).join("") + '</ol>';
       return;
     }
     var f = r.farm;
