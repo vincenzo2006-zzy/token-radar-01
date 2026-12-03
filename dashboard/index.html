@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Token Launch Radar — make.fun token-radar-01</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header>
+  <div>
+    <h1>Token Launch Radar</h1>
+    <p class="sub">Pre-token protocols, ranked by what their launch would be worth.
+      Snapshot: DefiLlama, 2026-11-14 &middot; 758 protocols &middot; 40 on the watchlist.</p>
+  </div>
+  <div class="stats" id="stats"></div>
+</header>
+
+<section class="controls">
+  <input id="q" type="search" placeholder="Search name or slug…" aria-label="Search protocols">
+  <select id="category" aria-label="Filter by category"><option value="">All categories</option></select>
+  <select id="chain" aria-label="Filter by chain"><option value="">All chains</option></select>
+  <label class="check"><input id="watchlistOnly" type="checkbox"> Watchlist only</label>
+  <label class="check"><input id="eligibleOnly" type="checkbox" checked> Eligible only</label>
+  <select id="sort" aria-label="Sort board">
+    <option value="implied">Sort: implied value ↓</option>
+    <option value="tvl">Sort: TVL ↓</option>
+    <option value="perhour">Sort: farm $/hour ↓</option>
+    <option value="name">Sort: name A–Z</option>
+  </select>
+</section>
+
+<main>
+  <div class="board-wrap">
+    <table id="board">
+      <thead>
+        <tr>
+          <th>#</th><th>Protocol</th><th>Category</th><th>Chains</th>
+          <th class="num">TVL</th><th class="num">Implied value</th>
+          <th class="num">Farm $/hr</th><th>Verdict</th>
+        </tr>
+      </thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <p id="count" class="count"></p>
+  </div>
+  <aside id="detail" aria-live="polite">
+    <p class="hint">Click a row to see a protocol's detail view and farm plan.</p>
+  </aside>
+</main>
+
+<footer>
+  <p>Implied values are order-of-magnitude model estimates (leave-one-out median error ×3.6 — see dossier.json).
+    Farm plans are templates from each protocol's category and chains: verify on the protocol's official
+    site/docs that a points or rewards program exists before depositing. The snapshot does not confirm one.
+    Built for make.fun's “Build the best token launch radar” bounty ($1,325 in USDC).</p>
+  <p><a href="https://make.fun/bounty/token-radar-01">make.fun bounty page</a> &middot;
+     <a href="../board.json">board.json</a> &middot; <a href="../dossier.json">dossier.json</a></p>
+</footer>
+
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

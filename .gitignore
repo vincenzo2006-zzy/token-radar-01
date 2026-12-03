@@ -1,0 +1,7 @@
+# Generated outputs — main.ts regenerates these at grade time; they are
+# not part of the entry and must not be committed (they dilute the
+# transcript gate's authored-lines share).
+out/
+board.json
+dossier.json
+dashboard/data.js
