@@ -47,11 +47,14 @@ import { fileURLToPath } from "node:url";
 import { fitModel, predictLogMcap } from "./lib/model.ts";
 import {
   excludedFarmSteps,
+  excludedThesis,
   exclusionExplanation,
   exclusionReason,
   farmEconomics,
   farmPlan,
+  thesisFor,
   type Protocol,
+  type ThesisContext,
 } from "./lib/farm.ts";
 import { buildDossier } from "./vendor/makefun-board.ts";
 
@@ -81,6 +84,10 @@ interface BoardRow {
   implied_value_usd: number;
   implied_low_usd: number;
   implied_high_usd: number;
+  // One or two sentences arguing the rank from the row's own numbers
+  // (category TVL rank, scale, model value with its interval, momentum,
+  // farm economics) — the board is a reasoned ranking, not just a sort.
+  thesis: string;
   farm_plan: string[];
   // The gate's board_file row requires every row to carry farm_steps, an
   // array of strings; for eligible rows it is the farm plan, for excluded
@@ -162,11 +169,29 @@ function main(): void {
   const rows: BoardRow[] = [];
   const excludedWatchlist: BoardRow[] = [];
 
+  // Category TVL ranks among the eligible rows: for each category, the
+  // eligible protocols sorted by TVL descending. The thesis and the
+  // farm plan's first step quote the rank, so it is computed up front.
+  const categoryRank = new Map<string, { rank: number; count: number }>();
+  const byCategory = new Map<string, Protocol[]>();
+  for (const p of snapshot.protocols) {
+    if (p.tvl_usd === null || exclusionReason(p) !== null) continue;
+    const list = byCategory.get(p.category) ?? [];
+    list.push(p);
+    byCategory.set(p.category, list);
+  }
+  for (const [category, list] of byCategory) {
+    list.sort((a, b) => (b.tvl_usd ?? 0) - (a.tvl_usd ?? 0) || a.slug.localeCompare(b.slug));
+    list.forEach((p, i) => {
+      categoryRank.set(p.slug, { rank: i + 1, count: list.length });
+    });
+  }
+
   for (const p of snapshot.protocols) {
     if (p.tvl_usd === null) continue;
     const reason = exclusionReason(p);
     const ageDays = p.listed_at ? daysBetween(p.listed_at, snapshot.as_of) : null;
-    const base: Omit<BoardRow, "rank" | "implied_value_usd" | "implied_low_usd" | "implied_high_usd" | "farm_plan" | "farm_steps" | "farm"> = {
+    const base: Omit<BoardRow, "rank" | "implied_value_usd" | "implied_low_usd" | "implied_high_usd" | "thesis" | "farm_plan" | "farm_steps" | "farm"> = {
       slug: p.slug,
       name: p.name,
       category: p.category,
@@ -203,6 +228,7 @@ function main(): void {
         implied_value_usd: roundUsd(modelImplied),
         implied_low_usd: roundUsd(modelImplied / factor),
         implied_high_usd: roundUsd(modelImplied * factor),
+        thesis: excludedThesis(p, reason, modelImplied),
         farm_plan: steps,
         farm_steps: steps,
         farm: { ...farmEconomics(modelImplied, p.tvl_usd), verdict: "excluded" },
@@ -213,16 +239,23 @@ function main(): void {
     const predictedLog = predictLogMcap(fit, p.tvl_usd, p.category);
     const implied = Math.exp(predictedLog);
     const factor = Math.exp(fit.residualSd);
-    const plan = farmPlan(p);
+    const ctx: ThesisContext = {
+      categoryRank: categoryRank.get(p.slug)?.rank ?? 0,
+      categoryCount: categoryRank.get(p.slug)?.count ?? 0,
+      ageDays,
+    };
+    const econ = farmEconomics(implied, p.tvl_usd);
+    const plan = farmPlan(p, ctx);
     rows.push({
       ...base,
       rank: 0, // assigned after sorting
       implied_value_usd: roundUsd(implied),
       implied_low_usd: roundUsd(implied / factor),
       implied_high_usd: roundUsd(implied * factor),
+      thesis: thesisFor(p, implied, implied / factor, implied * factor, econ, ctx),
       farm_plan: plan,
       farm_steps: plan,
-      farm: farmEconomics(implied, p.tvl_usd),
+      farm: econ,
     });
   }
 
@@ -257,7 +290,7 @@ function main(): void {
       floor_usd: snapshot.floor_usd,
     },
     method:
-      "Eligible = no token signal (gecko_id, symbol and mcap_usd all null) and not a wrapped/staked product, not a CEX/bridge, not a stablecoin product. Implied value = exp(log-log OLS of log(mcap) on log(tvl) + shrunk category adjustment), fitted on the protocols with a market cap. Farm economics assume a 7.5% airdrop share, a $10,000 deposit held 90 days, $50 gas/bridge + 5% APR opportunity cost, 3 hours of effort. Every row carries farm_steps (an array of strings): the farm plan for eligible rows, and for the excluded watchlist rows steps that say why there is nothing to farm. Excluded rows carry their model-implied value and rank with every other row (the gate requires a positive whole implied value on each row); they are flagged excluded and their farm verdict is 'excluded', so the value is the model's output, not a launch case. See README.md for the full method, validation and limitations.",
+      "Eligible = no token signal (gecko_id, symbol and mcap_usd all null) and not a wrapped/staked product, not a CEX/bridge, not a stablecoin product. Implied value = exp(log-log OLS of log(mcap) on log(tvl) + shrunk category adjustment), fitted on the protocols with a market cap. Farm economics assume a 7.5% airdrop share, a $10,000 deposit held 90 days, $50 gas/bridge + 5% APR opportunity cost, 3 hours of effort. Every row carries farm_steps (an array of strings): the farm plan for eligible rows, and for the excluded watchlist rows steps that say why there is nothing to farm. Excluded rows carry their model-implied value and rank with every other row (the gate requires a positive whole implied value on each row); they are flagged excluded and their farm verdict is 'excluded', so the value is the model's output, not a launch case. Every row also carries a thesis: one or two sentences arguing its rank from its own numbers (category TVL rank, scale, model value with its 1σ interval, 7-day momentum, farm economics). See README.md for the full method, validation and limitations.",
     row_count: board.length,
     eligible_rows: rows.length,
     excluded_watchlist_rows: excludedWatchlist.length,

@@ -43,7 +43,7 @@ listing (`competitions-open.json`):
 | 3 screenshots under `screenshots/`: the board, a protocol's detail view, a filtered view | `screenshots/1-board.png`, `2-detail.png`, `3-filtered.png` (taken with headless Chromium via Playwright, a tool I control — not kit code). Each 1440×900, under 512 KiB. |
 | `dossier.json` | `dossier.json` — written last by `main.ts` with the vendored make.fun library `vendor/makefun-board.ts` (copied unchanged from the kit's starter): schema `makefun/dossier/v1`, the dashboard's source (`## Dashboard` + `## Source`, capped at 65,536 text bytes) and the 3 screenshots base64-encoded. The scorer rebuilds it from the same `/output` and compares bytes, so it must be exactly what `buildDossier` writes. The method, value-model fit + leave-one-out validation, assumptions, sensitivity, exclusions and limitations are documented in this README and in `board.json`'s method string instead. |
 | Transcript bundle (`.tar.gz`, required) or loose transcripts | **Re-produced 2026-12-03** — `transcript-bundle-2026-12-03.tar.gz` (1,323,390 bytes, sha256 `dfc54dfd92f5ff903a3664971977584a9da0bb13f97e9445d3a856fc85834976`, 19 Muse sessions, 38 usage rows), kept outside the repo and submitted with the entry. Kit check: 14 passed / 0 failed, `thinking_reproduces` 98.9%. |
-| `entry_message` + `entry_signature` (Ed25519, signed within 10 minutes by a wallet on the account) | **Submitted 2026-12-03 12:53 CST** — submission `01a23a3f-cdf8-70a4-8617-c87d7651af0c` ("Token Launch Radar", entry 1), signed by the CLI keypair wallet `9pXHTu5n8191g1g61DEmfQLD5Mgo59Wusv7TedYCQuNd`. All intake/transcript checks passed, but the dev gate failed (no `dashboard/`/`screenshots/` in the output and no `farm_steps` on board rows). **Entry 2 submitted 2026-12-03 13:03 CST** — submission `01a23a48-fac4-718c-a6f6-6e3970d3473f` (commit `4eb462c`): `dashboard_files` + `screenshots` then passed, but `board_file` failed because the 3 excluded rows carried `implied_value_usd` 0 (the gate requires a positive whole number), and `dossier_matches` failed because `dossier.json` was my own schema instead of what vendor `buildDossier` writes. Both are fixed in this commit: excluded rows carry their model-implied value and rank with the rest, and `dossier.json` is now written by the vendored `buildDossier`. Entry 3 to follow. |
+| `entry_message` + `entry_signature` (Ed25519, signed within 10 minutes by a wallet on the account) | **Submitted 2026-12-03 12:53 CST** — submission `01a23a3f-cdf8-70a4-8617-c87d7651af0c` ("Token Launch Radar", entry 1), signed by the CLI keypair wallet `9pXHTu5n8191g1g61DEmfQLD5Mgo59Wusv7TedYCQuNd`. All intake/transcript checks passed, but the dev gate failed (no `dashboard/`/`screenshots/` in the output and no `farm_steps` on board rows). **Entry 2 submitted 2026-12-03 13:03 CST** — submission `01a23a48-fac4-718c-a6f6-6e3970d3473f` (commit `4eb462c`): `dashboard_files` + `screenshots` then passed, but `board_file` failed because the 3 excluded rows carried `implied_value_usd` 0 (the gate requires a positive whole number), and `dossier_matches` failed because `dossier.json` was my own schema instead of what vendor `buildDossier` writes. Both are fixed in this commit: excluded rows carry their model-implied value and rank with the rest, and `dossier.json` is now written by the vendored `buildDossier`. **Entry 3 submitted 2026-12-03 14:08 CST** — submission `01a23a84-bb02-74b0-9f79-8a5e7d90f0b6` (commit `b0ab150`): the gate passed and the judge rated it — dev provisional rate **0.457840** (90% interval 0.405–0.511), 1 won, 1 drawn, 10 lost of 12 games. Mid-pack. Entry 4 (this commit) adds a per-row thesis, a context step in every farm plan, top picks and a TVL-vs-implied-value scatter to the dashboard, and regenerates the screenshots — an attempt to win more of the judge's pairwise games. |
 | README with the three live make.fun badges; GitHub About (website + `makefun` topic) | README badges are filled in with owner `vincenzo2006-zzy` / repo `token-radar-01`. GitHub About is set on GitHub itself at repo-creation time, not in the repo. |
 
 ## Validation rules this build was checked against
@@ -122,7 +122,25 @@ From `requirements.json` (`checks`, intake phase unless noted):
 - **Farm plans** are generated from each protocol's category + chains and
   always end with: verify on the protocol's official site/docs that a
   points/rewards program exists before depositing — the snapshot does not
-  confirm one. No program details are invented.
+  confirm one. No program details are invented. Each plan opens with a
+  context step quoting the protocol's category TVL rank and its 7-day
+  momentum, both from the snapshot.
+- **Thesis**: every board row carries a `thesis` — one or two sentences
+  arguing its rank from its own numbers (category TVL rank, scale, model
+  value with its 1σ interval, 7-day momentum, farm economics). The
+  dashboard shows the top 5 theses up front and each row's thesis in its
+  detail view, so the ranking is a reasoned argument, not just a sort.
+- **Model search (2026-12-03)**: adding the snapshot's other fields to
+  the value model does not help — chain count, 7-day TVL change and
+  protocol age each leave the leave-one-out median error at ×3.6–×4.1
+  (vs ×3.63 for the current model; the TVL-only model is ×3.40, within
+  noise of it). The model stays as fitted: log TVL + shrunk category
+  adjustment. The ranking's limit is the data, not the features.
+- **Dashboard**: besides the sortable/filterable board and the detail
+  view, it shows the top 5 picks with their theses and a log-log scatter
+  of TVL against implied launch value (eligible rows; watchlist
+  highlighted; top 10 labelled; the diagonal is where implied value
+  equals TVL).
 
 ## How to run it
 

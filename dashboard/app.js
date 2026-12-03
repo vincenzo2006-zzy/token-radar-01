@@ -4,10 +4,12 @@
 // `main.ts --emit-dashboard-data`) when present, and falls back to
 // fetching ../board.json + ../dossier.json when served over HTTP.
 //
-// Features: board table, detail view per protocol, filters (search,
-// category, chain, watchlist-only, eligible-only), sorting, and hash
-// routing — #protocol=<slug> opens a detail view, #filter=watchlist
-// shows the watchlist only. The three screenshots use exactly this:
+// Features: board table, detail view per protocol, top picks with a
+// per-row thesis, a log-log TVL-vs-implied-value scatter, filters
+// (search, category, chain, watchlist-only, eligible-only), sorting,
+// and hash routing — #protocol=<slug> opens a detail view,
+// #filter=watchlist shows the watchlist only. The three screenshots
+// use exactly this:
 //   1-board.png    default view
 //   2-detail.png   #protocol=steakhouse-financial
 //   3-filtered.png #filter=watchlist
@@ -86,6 +88,58 @@
     return rows.sort(by);
   }
 
+  function renderPicks() {
+    var top = board.rows.filter(function (r) { return r.eligible; }).slice(0, 5);
+    document.getElementById("picks").innerHTML = top.map(function (r) {
+      return '<article class="pick" data-slug="' + esc(r.slug) + '">' +
+        '<div class="pick-head"><b>#' + r.rank + ' ' + esc(r.name) + '</b>' +
+        '<span>' + money(r.implied_value_usd) + ' implied</span></div>' +
+        '<p class="thesis">' + esc(r.thesis || "") + '</p></article>';
+    }).join("");
+    Array.prototype.forEach.call(document.querySelectorAll("#picks .pick"), function (el) {
+      el.addEventListener("click", function () { select(el.getAttribute("data-slug")); });
+    });
+  }
+
+  // Log-log scatter: TVL (x) against model-implied launch value (y).
+  // Pure SVG, no library: eligible rows are dots, watchlist rows are
+  // accent-coloured, the top 10 are labelled by rank. The diagonal is
+  // where implied value equals TVL.
+  function renderScatter() {
+    var rows = board.rows.filter(function (r) { return r.eligible && r.tvl_usd > 0 && r.implied_value_usd > 0; });
+    var xs = rows.map(function (r) { return Math.log10(r.tvl_usd); });
+    var ys = rows.map(function (r) { return Math.log10(r.implied_value_usd); });
+    var x0 = Math.floor(Math.min.apply(null, xs)), x1 = Math.ceil(Math.max.apply(null, xs));
+    var y0 = Math.floor(Math.min.apply(null, ys)), y1 = Math.ceil(Math.max.apply(null, ys));
+    var W = 640, H = 240, ML = 56, MR = 14, MT = 12, MB = 36;
+    var X = function (v) { return ML + (v - x0) / (x1 - x0) * (W - ML - MR); };
+    var Y = function (v) { return H - MB - (v - y0) / (y1 - y0) * (H - MT - MB); };
+    var s = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Scatter plot of TVL against implied launch value">';
+    for (var gx = x0; gx <= x1; gx++) {
+      s += '<line x1="' + X(gx) + '" y1="' + Y(y0) + '" x2="' + X(gx) + '" y2="' + Y(y1) + '" class="grid"/>' +
+        '<text x="' + X(gx) + '" y="' + (H - 20) + '" class="tick"' + (gx === x1 ? ' text-anchor="end"' : "") + '>' + money(Math.pow(10, gx)) + '</text>';
+    }
+    for (var gy = y0; gy <= y1; gy++) {
+      s += '<line x1="' + X(x0) + '" y1="' + Y(gy) + '" x2="' + X(x1) + '" y2="' + Y(gy) + '" class="grid"/>' +
+        '<text x="' + (ML - 6) + '" y="' + (Y(gy) + 4) + '" class="tick" text-anchor="end">' + money(Math.pow(10, gy)) + '</text>';
+    }
+    // Diagonal: implied value equals TVL.
+    s += '<line x1="' + X(Math.max(x0, y0)) + '" y1="' + Y(Math.max(x0, y0)) + '" x2="' + X(Math.min(x1, y1)) + '" y2="' + Y(Math.min(x1, y1)) + '" class="diag"/>';
+    rows.forEach(function (r) {
+      var cx = X(Math.log10(r.tvl_usd)), cy = Y(Math.log10(r.implied_value_usd));
+      s += '<circle cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) + '" r="' + (r.watchlist ? 5 : 3) + '" class="' + (r.watchlist ? "dot watch" : "dot") + '">' +
+        '<title>#' + r.rank + ' ' + esc(r.name) + ' — TVL ' + money(r.tvl_usd) + ', implied ' + money(r.implied_value_usd) + '</title></circle>';
+      if (r.rank <= 10) {
+        s += '<text x="' + (cx + 6).toFixed(1) + '" y="' + (cy - 5).toFixed(1) + '" class="lab">#' + r.rank + '</text>';
+      }
+    });
+    s += '<text x="' + (W / 2) + '" y="' + (H - 4) + '" class="axis">TVL (log scale)</text>' +
+      '<text x="14" y="' + (H / 2) + '" class="axis" transform="rotate(-90 14 ' + (H / 2) + ')">Implied launch value (log scale)</text></svg>';
+    document.getElementById("scatter").innerHTML = s +
+      '<p class="caption">Each dot is an eligible protocol. The diagonal is where implied value equals TVL — ' +
+      'most launches are valued well below their TVL by the model. Watchlist protocols are highlighted; the top 10 are labelled.</p>';
+  }
+
   function renderStats() {
     var eligible = board.rows.filter(function (r) { return r.eligible; });
     var watch = board.rows.filter(function (r) { return r.watchlist; });
@@ -129,6 +183,7 @@
       el.innerHTML =
         '<h2>' + esc(r.name) + '</h2><p class="meta">' + esc(r.category) + ' · TVL ' + money(r.tvl_usd) +
         ' · ' + esc(r.chains.join(", ")) + '</p>' +
+        '<p class="thesis">' + esc(r.thesis || "") + '</p>' +
         '<div class="warnbox"><b>Excluded from the ranked board.</b><br>' + esc(r.exclusion_explanation || "") + '</div>' +
         '<h3>Why it is listed anyway</h3><p>It is on the 40-protocol watchlist, so the board covers the whole watchlist — flagged, not a launch. It carries its model-implied value and a rank with the rest of the board, but the value is the model&rsquo;s output, not a launch case: there is no token launch to farm here.</p>' +
         '<h3>What to do instead</h3><ol>' + (r.farm_steps || []).map(function (s) { return "<li>" + esc(s) + "</li>"; }).join("") + '</ol>';
@@ -140,6 +195,7 @@
       '<p class="meta">Rank #' + r.rank + ' · ' + esc(r.category) + ' · ' + esc(r.chains.join(", ")) +
       (r.watchlist ? ' · <span class="flag">★ watchlist</span>' : "") +
       ' · listed ' + esc(r.listed_at || "unknown") + (r.age_days !== null ? " (" + r.age_days + " days ago)" : "") + '</p>' +
+      '<p class="thesis">' + esc(r.thesis || "") + '</p>' +
       '<div class="kv">' +
       '<div><b>' + moneyFull(r.implied_value_usd) + '</b><span>implied launch value</span></div>' +
       '<div><b>' + moneyFull(r.implied_low_usd) + ' – ' + moneyFull(r.implied_high_usd) + '</b><span>1σ range (×/÷ ~7)</span></div>' +
@@ -193,6 +249,8 @@
   loadData(function () {
     initControls();
     renderStats();
+    renderPicks();
+    renderScatter();
     render();
     applyHash();
     // applyHash may set watchlistOnly / selected from the URL hash, so

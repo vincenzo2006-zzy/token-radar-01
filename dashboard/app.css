@@ -35,6 +35,25 @@ h1 { margin: 0; font-size: 26px; letter-spacing: -0.02em; }
 }
 .controls input[type="search"] { min-width: 220px; }
 .check { color: var(--muted); display: flex; gap: 6px; align-items: center; }
+#picks { display: flex; gap: 10px; padding: 14px 24px 0; }
+.pick { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; cursor: pointer; flex: 1 1 0; min-width: 0; }
+@media (max-width: 900px) { #picks { overflow-x: auto; } .pick { flex: 0 0 300px; min-width: 300px; } }
+.pick:hover { border-color: var(--accent); }
+.pick-head { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+.pick-head b { font-size: 15px; }
+.pick-head span { color: var(--accent); font-size: 13px; white-space: nowrap; }
+.thesis { margin: 8px 0 0; font-size: 13px; color: var(--text); }
+#detail .thesis { margin: 0 0 14px; font-size: 14px; border-left: 3px solid var(--accent); padding-left: 10px; }
+.scatter { padding: 12px 0 4px; }
+.scatter svg { width: 100%; height: auto; display: block; }
+.scatter .grid { stroke: var(--line); stroke-width: 1; }
+.scatter .diag { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 4 4; }
+.scatter .dot { fill: #7aa7c7; }
+.scatter .dot.watch { fill: var(--warn); }
+.scatter .tick { fill: var(--muted); font-size: 10px; }
+.scatter .lab { fill: var(--text); font-size: 10px; }
+.scatter .axis { fill: var(--muted); font-size: 11px; text-anchor: middle; }
+.scatter .caption { color: var(--muted); font-size: 12px; margin: 4px 0 8px; }
 main { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 0; align-items: start; }
 @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
 .board-wrap { padding: 8px 24px 24px; overflow-x: auto; }

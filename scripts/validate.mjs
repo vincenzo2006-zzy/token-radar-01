@@ -118,6 +118,28 @@ check(
   board.rows.every((r) => snapshot.protocols.some((p) => p.slug === r.slug)),
 );
 check(
+  "every row carries a thesis (40-600 chars) arguing its rank",
+  board.rows.every((r) => typeof r.thesis === "string" && r.thesis.length >= 40 && r.thesis.length <= 600),
+);
+check(
+  "eligible rows' farm plans open with a context step (category rank + momentum)",
+  eligible.every((r) => r.farm_steps[0].startsWith("Start here:") && r.farm_steps[0].includes("#") && /tvl (rose|fell|was roughly flat)|no 7-day tvl change/i.test(r.farm_steps[0])),
+);
+check(
+  "dashboard has top-picks section and scatter plot",
+  (() => {
+    const html = readFileSync(join(ROOT, "dashboard", "index.html"), "utf8");
+    const js = readFileSync(join(ROOT, "dashboard", "app.js"), "utf8");
+    return (
+      html.includes('id="picks"') &&
+      html.includes('id="scatter"') &&
+      js.includes("renderPicks") &&
+      js.includes("renderScatter") &&
+      js.includes("log10")
+    );
+  })(),
+);
+check(
   "dossier top 10 eligible rows are the board's top 10 rows",
   board.rows.slice(0, 10).every((r) => r.eligible),
   `top row: ${board.rows[0].slug}`,

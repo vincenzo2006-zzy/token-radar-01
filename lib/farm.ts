@@ -120,14 +120,94 @@ const CATEGORY_ACTIONS: Record<string, string> = {
   "Restaked BTC": "restake BTC through its contracts",
 };
 
-export function farmPlan(p: Protocol): string[] {
+// ---------------------------------------------------------------------------
+// Per-row thesis — one or two sentences that argue the rank from the row's
+// own numbers, so the board is a reasoned ranking, not just a TVL sort.
+// Nothing here invents a fact: every number comes from the snapshot or
+// from the model/farm economics computed from it.
+// ---------------------------------------------------------------------------
+
+/** What the thesis needs that the protocol alone does not carry. */
+export interface ThesisContext {
+  /** Rank by TVL among the eligible rows in the same category (1-based). */
+  categoryRank: number;
+  /** Eligible rows in the same category. */
+  categoryCount: number;
+  /** Days since listed_at (from the snapshot's as_of). */
+  ageDays: number | null;
+}
+
+/** $2.76B / $901M / $45.2K / $812 — short money for display. */
+export function fmtUsd(v: number): string {
+  if (v >= 1e9) return `$${(v / 1e9).toFixed(2)}B`;
+  if (v >= 1e6) return `$${(v / 1e6).toFixed(0)}M`;
+  if (v >= 1e3) return `$${(v / 1e3).toFixed(1)}K`;
+  return `$${Math.round(v)}`;
+}
+
+function ageText(ageDays: number | null): string {
+  if (ageDays === null) return "listed at an unknown date";
+  if (ageDays < 365) return `listed ${Math.round(ageDays / 30)}mo ago`;
+  return `listed ${(ageDays / 365).toFixed(1)}y ago`;
+}
+
+function momentumText(change7d: number | null): string {
+  if (change7d === null) return "no 7-day TVL change in the snapshot";
+  const pct = change7d * 100;
+  if (pct > 5) return `TVL rose ${pct.toFixed(1)}% in the last 7 days`;
+  if (pct < -5) return `TVL fell ${Math.abs(pct).toFixed(1)}% in the last 7 days — check the program is still live`;
+  return `TVL was roughly flat over the last 7 days (${pct >= 0 ? "+" : ""}${pct.toFixed(1)}%)`;
+}
+
+function verdictText(econ: FarmEconomics): string {
+  const net = econ.expectedNetUsd;
+  const perHour = econ.netPerHourUsd;
+  const money = `a $10,000 deposit held 90 days nets about $${Math.round(net)} ($${perHour.toFixed(0)}/hour of effort)`;
+  if (econ.verdict === "farm") return `${money} — worth farming at these assumptions.`;
+  if (econ.verdict === "watch") return `${money} — worth watching, not a clear farm.`;
+  return `${money} — not worth farming at these assumptions; the expected value is below the cost of the deposit's time.`;
+}
+
+/** The thesis for an eligible row: category rank, scale, model value with
+ *  its interval, momentum, and what the farm economics say. */
+export function thesisFor(
+  p: Protocol,
+  impliedUsd: number,
+  lowUsd: number,
+  highUsd: number,
+  econ: FarmEconomics,
+  ctx: ThesisContext,
+): string {
+  const chains = p.chains.length > 0 ? `${p.chains.length} chain${p.chains.length === 1 ? "" : "s"}` : "its home chain";
+  return (
+    `${p.name} is the #${ctx.categoryRank} pre-token protocol by TVL in ${p.category} ` +
+    `(${fmtUsd(p.tvl_usd ?? 0)} across ${chains}, ${ageText(ctx.ageDays)}). ` +
+    `The model implies a ${fmtUsd(impliedUsd)} launch (1σ ${fmtUsd(lowUsd)}–${fmtUsd(highUsd)}); ` +
+    `${momentumText(p.change_7d)}. At the assumed 7.5% airdrop share, ${verdictText(econ)}`
+  );
+}
+
+/** The thesis for an excluded watchlist row: flagged, not a launch. */
+export function excludedThesis(p: Protocol, reason: ExclusionReason, impliedUsd: number): string {
+  return (
+    `Flagged, not a launch: ${exclusionExplanation(reason)} ` +
+    `The model-implied value ${fmtUsd(impliedUsd)} is the model's output, not a launch case.`
+  );
+}
+
+export function farmPlan(p: Protocol, ctx?: ThesisContext): string[] {
   const primaryChain = p.chains[0] ?? "its home chain";
   const otherChains =
     p.chains.length > 1 ? ` (also live on ${p.chains.slice(1).join(", ")})` : "";
   const action =
     CATEGORY_ACTIONS[p.category] ??
     `use its ${p.category} product on ${primaryChain}`;
+  const context =
+    ctx !== undefined
+      ? `Start here: ${p.name} is #${ctx.categoryRank} of ${ctx.categoryCount} pre-token ${p.category} protocols by TVL (${fmtUsd(p.tvl_usd ?? 0)}), and ${momentumText(p.change_7d).toLowerCase()}.`
+      : null;
   return [
+    ...(context === null ? [] : [context]),
     `Bridge the deposit asset (USDC or ETH) to ${primaryChain}${otherChains}.`,
     `On ${p.name}, ${action}.`,
     `Hold the position through the snapshot window — points, if any, usually accrue by time-weighted balance.`,

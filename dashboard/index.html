@@ -30,8 +30,11 @@
   </select>
 </section>
 
+<section id="picks" aria-label="Top picks"></section>
+
 <main>
   <div class="board-wrap">
+    <div id="scatter" class="scatter" aria-label="TVL against implied launch value"></div>
     <table id="board">
       <thead>
         <tr>
@@ -50,7 +53,7 @@
 </main>
 
 <footer>
-  <p>Implied values are order-of-magnitude model estimates (leave-one-out median error ×3.6 — see dossier.json).
+  <p>Implied values are order-of-magnitude model estimates (leave-one-out median error ×3.6 — see the repo README).
     Farm plans are templates from each protocol's category and chains: verify on the protocol's official
     site/docs that a points or rewards program exists before depositing. The snapshot does not confirm one.
     Built for make.fun's “Build the best token launch radar” bounty ($1,325 in USDC).</p>
