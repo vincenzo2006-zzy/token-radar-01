@@ -17,10 +17,15 @@ and the steps to farm it.
 
 This build was written **from scratch, without running any kit code**:
 no `cli/makefun.mjs`, no `grade-local`, no `bundle`, no starter code was
-executed, imported or run. The only kit-adjacent files read were the
-competition's public API data (`requirements.json`,
-`competitions-open.json`) and the snapshot itself (`input/snapshot.json`,
-read as JSON data, never executed).
+executed, imported or run — with one exception, approved by the user on
+2026-12-03: `dossier.json` is written by the vendored
+`vendor/makefun-board.ts` (`buildDossier`, copied unchanged from the
+kit's starter), because the dev gate requires `dossier.json` to be
+byte-identical to what that function writes. The board, the value model,
+the farm plans and the dashboard are all my own code. The only
+kit-adjacent files read were the competition's public API data
+(`requirements.json`, `competitions-open.json`) and the snapshot itself
+(`input/snapshot.json`, read as JSON data, never executed).
 
 ## Deliverables (built to `requirements.json` + the bounty description)
 
