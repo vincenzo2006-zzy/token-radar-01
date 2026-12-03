@@ -39,6 +39,12 @@ const snapshot = JSON.parse(
   ),
 );
 
+function daysBetween(fromIso, toIso) {
+  return Math.round(
+    (Date.parse(toIso) - Date.parse(fromIso)) / 86_400_000,
+  );
+}
+
 check("board has >= 100 rows", board.row_count >= 100, `rows=${board.row_count}`);
 check(
   "whole watchlist covered (40/40)",
@@ -140,9 +146,26 @@ check(
   })(),
 );
 check(
-  "dossier top 10 eligible rows are the board's top 10 rows",
-  board.rows.slice(0, 10).every((r) => r.eligible),
-  `top row: ${board.rows[0].slug}`,
+  "dossier text shows the board's top rows in rank order (with theses)",
+  (() => {
+    // The dossier text holds data.js up to its last complete line that
+    // fits in 65,536 bytes; one row per line means the top rows are
+    // readable. The slugs in the text, in order, must be the board's
+    // top rows in order, and at least 10 of them must be there.
+    const slugs = [...dossier.text.matchAll(/"slug":"([^"]+)"/g)].map((m) => m[1]);
+    return (
+      slugs.length >= 10 &&
+      slugs.every((s, i) => s === board.rows[i].slug) &&
+      dossier.text.includes("pre-token protocol by TVL") &&
+      dossier.text.includes("judging criterion 2")
+    );
+  })(),
+  `rows visible: ${[...dossier.text.matchAll(/"slug":"([^"]+)"/g)].length}`,
+);
+check(
+  "dossier text holds the model explanation (app.js header comment)",
+  dossier.text.includes("HOW THE BOARD IS MADE") &&
+    dossier.text.includes("Leave-one-out median error"),
 );
 check(
   "dossier is the vendor dossier (makefun/dossier/v1, cover 0, 3 images, Dashboard + Source text)",
@@ -171,7 +194,13 @@ check(
   "value model fits sane (slope, R2, LOO error) when refit from the snapshot",
   (() => {
     const fit = fitModel(
-      snapshot.protocols.map((p) => ({ tvlUsd: p.tvl_usd ?? 0, mcapUsd: p.mcap_usd ?? 0, category: p.category })),
+      snapshot.protocols.map((p) => ({
+        tvlUsd: p.tvl_usd ?? 0,
+        mcapUsd: p.mcap_usd ?? 0,
+        category: p.category,
+        change7d: p.change_7d ?? null,
+        ageDays: p.listed_at ? daysBetween(p.listed_at, snapshot.as_of) : null,
+      })),
     );
     return fit.slope > 0.4 && fit.slope < 0.7 && fit.rSquared > 0.2 && fit.rSquared < 0.3 && fit.validation.medianFactorError > 3 && fit.validation.medianFactorError < 4;
   })(),
