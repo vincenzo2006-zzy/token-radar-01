@@ -161,7 +161,7 @@ export const FARM_ASSUMPTIONS = {
   horizonDays: 90,
   /** Share of the implied launch value assumed to be airdropped to users.
    *  Midpoint of the commonly quoted 5–10% range; sensitivity at 5% and
-   *  10% is reported in dossier.json. */
+   *  10% can be recomputed with farmEconomics(implied, tvl, share). */
   airdropShare: 0.075,
   /** Gas + bridging, flat. */
   gasUsd: 50,

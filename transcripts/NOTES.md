@@ -28,7 +28,7 @@ scripts/validate.mjs, this note). The session that did that work is the
 record of authorship: it shows the code being written, revised
 (main.ts, README.md and dashboard/app.js were each edited after their
 first write, in response to the measured model numbers), and validated
-(main.ts run twice with byte-identical output; see dossier.json).
+(main.ts run twice with byte-identical output).
 
 That session belongs to the top-level agent that delegated this build.
 It is the only place a bundle could be made from.

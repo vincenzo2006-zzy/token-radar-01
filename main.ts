@@ -9,17 +9,22 @@
 //      market cap: log(mcap) ~ log(tvl) + shrunk category adjustment.
 //   3. Applies the eligibility rules (lib/farm.ts): no token signal, not
 //      a wrapped/staked product, not a CEX/bridge, not a stablecoin.
-//   4. Ranks the eligible protocols by implied launch value, attaches a
-//      farm plan + farm economics to every row, and appends the watchlist
+//   4. Ranks every protocol by implied launch value, attaches a farm
+//      plan + farm economics to every row, and includes the watchlist
 //      members that were excluded as flagged rows (so all 40 watchlist
-//      protocols appear on the board). Excluded rows rank after every
-//      eligible row with implied_value_usd 0 — the model does not apply
-//      to them — and carry farm_steps that say why there is nothing to
-//      farm, so every row has a rank, a whole implied value and steps.
-//   5. Writes board.json + dossier.json to the output directory, plus
-//      dashboard/ (index.html, app.css, app.js, generated data.js) and
-//      screenshots/ (the dashboard PNGs) — the grader's gate reads them
-//      from /output.
+//      protocols appear on the board). Excluded rows carry the model's
+//      implied value and rank with the rest — the gate requires a
+//      positive whole implied value on every row — but are flagged
+//      excluded, with farm_steps that say why there is nothing to farm.
+//   5. Writes board.json to the output directory, plus dashboard/
+//      (index.html, app.css, app.js, generated data.js) and
+//      screenshots/ (the dashboard PNGs), and last writes dossier.json
+//      with the vendored make.fun library (vendor/makefun-board.ts,
+//      unchanged) — the grader's gate reads them all from /output, and
+//      the scorer rebuilds dossier.json from the same /output and
+//      compares bytes, so it must be exactly what buildDossier writes.
+//      The method, validation numbers and limitations live in README.md
+//      and in board.json's method string, not in dossier.json.
 //
 // Grader contract (from requirements.json): run as `node /bot/main.ts`
 // with no network, /bot read-only, input read-only at /input, output
@@ -46,9 +51,9 @@ import {
   exclusionReason,
   farmEconomics,
   farmPlan,
-  FARM_ASSUMPTIONS,
   type Protocol,
 } from "./lib/farm.ts";
+import { buildDossier } from "./vendor/makefun-board.ts";
 
 interface Snapshot {
   as_of: string;
@@ -156,10 +161,6 @@ function main(): void {
   const watchlist = new Set(snapshot.watchlist);
   const rows: BoardRow[] = [];
   const excludedWatchlist: BoardRow[] = [];
-  // Model-implied value of each excluded watchlist row, kept for the
-  // dossier: the board shows 0 for these rows (see below), but the
-  // model's raw output is recorded so the choice is auditable.
-  const excludedModelImplied = new Map<string, number>();
 
   for (const p of snapshot.protocols) {
     if (p.tvl_usd === null) continue;
@@ -186,24 +187,25 @@ function main(): void {
     };
     if (reason !== null) {
       // Excluded rows are listed only so the board covers the whole
-      // watchlist. The launch-value model does not apply to them — a
-      // stablecoin's token already exists, a wrapped/staked product has
-      // no standalone token left to launch — so there is no launch value
-      // to state: implied_value_usd is 0, with the model's raw output
-      // recorded in the dossier instead. They rank after every eligible
-      // row (201+), which keeps the board sorted by implied value.
+      // watchlist, but they still carry the model's implied value and
+      // rank with every other row: the gate requires every row's
+      // implied_value_usd to be a positive whole number, and the
+      // starter's own board gives every row a model value. The value
+      // is the model's output, not a launch case — the row is flagged
+      // excluded, its farm steps say why there is nothing to farm, and
+      // its farm verdict is "excluded".
       const modelImplied = Math.exp(predictLogMcap(fit, p.tvl_usd, p.category));
-      excludedModelImplied.set(p.slug, roundUsd(modelImplied));
+      const factor = Math.exp(fit.residualSd);
       const steps = excludedFarmSteps(p, reason);
       const row: BoardRow = {
         ...base,
         rank: 0, // assigned after sorting
-        implied_value_usd: 0,
-        implied_low_usd: 0,
-        implied_high_usd: 0,
+        implied_value_usd: roundUsd(modelImplied),
+        implied_low_usd: roundUsd(modelImplied / factor),
+        implied_high_usd: roundUsd(modelImplied * factor),
         farm_plan: steps,
         farm_steps: steps,
-        farm: { ...farmEconomics(0, p.tvl_usd), verdict: "excluded" },
+        farm: { ...farmEconomics(modelImplied, p.tvl_usd), verdict: "excluded" },
       };
       if (watchlist.has(p.slug)) excludedWatchlist.push(row);
       continue;
@@ -224,28 +226,25 @@ function main(): void {
     });
   }
 
-  // Rank by implied launch value, ties broken by slug so the order is
-  // fully deterministic. Eligible rows take ranks 1..N; the excluded
-  // watchlist rows follow (their implied value is 0, so the whole board
-  // stays sorted by implied value, ranks exactly 1..203 once each).
+  // Rank every row — eligible and excluded alike — by implied launch
+  // value, ties broken by slug so the order is fully deterministic.
+  // Ranks are exactly 1..203 once each and implied values do not rise
+  // as rank ascends; the dashboard defaults to showing eligible rows
+  // only, and excluded rows are flagged there.
+  const board = [...rows, ...excludedWatchlist];
+  board.sort(
+    (a, b) =>
+      b.implied_value_usd - a.implied_value_usd ||
+      a.slug.localeCompare(b.slug),
+  );
+  board.forEach((row, i) => {
+    row.rank = i + 1;
+  });
   rows.sort(
     (a, b) =>
       b.implied_value_usd - a.implied_value_usd ||
       a.slug.localeCompare(b.slug),
   );
-  rows.forEach((row, i) => {
-    row.rank = i + 1;
-  });
-  excludedWatchlist.sort((a, b) => a.slug.localeCompare(b.slug));
-  excludedWatchlist.forEach((row, i) => {
-    row.rank = rows.length + i + 1;
-  });
-  const board = [...rows, ...excludedWatchlist];
-
-  const verdictCounts: Record<string, number> = { farm: 0, watch: 0, skip: 0 };
-  for (const row of rows) {
-    if (row.farm) verdictCounts[row.farm.verdict] += 1;
-  }
 
   const boardJson = {
     competition: "token-radar-01",
@@ -258,129 +257,26 @@ function main(): void {
       floor_usd: snapshot.floor_usd,
     },
     method:
-      "Eligible = no token signal (gecko_id, symbol and mcap_usd all null) and not a wrapped/staked product, not a CEX/bridge, not a stablecoin product. Implied value = exp(log-log OLS of log(mcap) on log(tvl) + shrunk category adjustment), fitted on the protocols with a market cap. Farm economics assume a 7.5% airdrop share, a $10,000 deposit held 90 days, $50 gas/bridge + 5% APR opportunity cost, 3 hours of effort. Every row carries farm_steps (an array of strings): the farm plan for eligible rows, and for the excluded watchlist rows steps that say why there is nothing to farm. Excluded rows carry implied_value_usd 0 — the launch-value model does not apply to a product whose token already exists or cannot launch — with the model's raw output recorded in dossier.json (eligibility.watchlist_coverage.excluded_but_listed[].model_implied_usd); they rank after every eligible row. See dossier.json for the full method, validation and limitations.",
+      "Eligible = no token signal (gecko_id, symbol and mcap_usd all null) and not a wrapped/staked product, not a CEX/bridge, not a stablecoin product. Implied value = exp(log-log OLS of log(mcap) on log(tvl) + shrunk category adjustment), fitted on the protocols with a market cap. Farm economics assume a 7.5% airdrop share, a $10,000 deposit held 90 days, $50 gas/bridge + 5% APR opportunity cost, 3 hours of effort. Every row carries farm_steps (an array of strings): the farm plan for eligible rows, and for the excluded watchlist rows steps that say why there is nothing to farm. Excluded rows carry their model-implied value and rank with every other row (the gate requires a positive whole implied value on each row); they are flagged excluded and their farm verdict is 'excluded', so the value is the model's output, not a launch case. See README.md for the full method, validation and limitations.",
     row_count: board.length,
     eligible_rows: rows.length,
     excluded_watchlist_rows: excludedWatchlist.length,
     rows: board,
   };
 
-  const top10 = rows.slice(0, 10).map((row) => ({
-    rank: row.rank,
-    slug: row.slug,
-    name: row.name,
-    category: row.category,
-    tvl_usd: row.tvl_usd,
-    implied_value_usd: row.implied_value_usd,
-    implied_low_usd: row.implied_low_usd,
-    implied_high_usd: row.implied_high_usd,
-    expected_net_usd: row.farm ? Math.round(row.farm.expectedNetUsd * 100) / 100 : null,
-    net_per_hour_usd: row.farm ? Math.round(row.farm.netPerHourUsd * 100) / 100 : null,
-    verdict: row.farm?.verdict ?? null,
-  }));
-
-  const dossierJson = {
-    competition: "token-radar-01",
-    title: "Token Launch Radar — dossier",
-    note: "Own schema. The bounty text says dossier.json comes from vendor/makefun-board.ts; that file is kit code and was not run or read for this build, so the exact vendor field names may differ. This dossier documents the method, the validation numbers and the limitations instead of pretending to match an unseen schema.",
-    snapshot: {
-      source: snapshot.source,
-      as_of: snapshot.as_of,
-      protocols: snapshot.protocols.length,
-      watchlist: snapshot.watchlist,
-      floor_usd: snapshot.floor_usd,
-    },
-    eligibility: {
-      rule: "A protocol is a plausible token launch when it records no token signal at all (gecko_id, symbol and mcap_usd all null) AND is not a wrapped/staked product (categories Liquid Staking / Liquid Restaking / Staking Pool / Stablecoin Wrapper, or 'wrapped'/'staked' in the name) AND is not in a category that cannot launch a farmable token (CEX, Bridge, Canonical Bridge, Cross Chain Bridge) AND is not a stablecoin product (slug/name matching usd|usdt|usdc|dai|stablecoin — the token is the product).",
-      counts: {
-        total_protocols: snapshot.protocols.length,
-        no_token_signal: snapshot.protocols.filter((p) => !p.gecko_id && !p.symbol && !p.mcap_usd).length,
-        has_token_signal: snapshot.protocols.filter((p) => p.gecko_id || p.symbol || p.mcap_usd).length,
-        excluded_wrapped_or_staked: snapshot.protocols.filter((p) => exclusionReason(p) === "wrapped_or_staked").length,
-        excluded_no_launch_category: snapshot.protocols.filter((p) => exclusionReason(p) === "no_launch_category").length,
-        excluded_stablecoin_product: snapshot.protocols.filter((p) => exclusionReason(p) === "stablecoin_product").length,
-        eligible: rows.length,
-      },
-      watchlist_coverage: {
-        watchlist_size: snapshot.watchlist.length,
-        eligible_on_board: rows.filter((r) => r.watchlist).length,
-        excluded_but_listed: excludedWatchlist.map((r) => ({
-          slug: r.slug,
-          reason: r.exclusion_reason,
-          explanation: r.exclusion_explanation,
-          model_implied_usd: excludedModelImplied.get(r.slug) ?? null,
-          board_implied_usd: r.implied_value_usd,
-        })),
-        covered: snapshot.watchlist.length,
-      },
-    },
-    value_model: {
-      form: "log(mcap) = intercept + slope * log(tvl) + categoryAdjustment[category]; category adjustments shrunk by n/(n+3), only for categories with >= 3 training rows.",
-      training_rows: fit.trainCount,
-      intercept: Math.round(fit.intercept * 1000) / 1000,
-      slope: Math.round(fit.slope * 1000) / 1000,
-      category_adjustments: Object.fromEntries(
-        Object.entries(fit.categoryAdjustment)
-          .sort((a, b) => a[0].localeCompare(b[0]))
-          .map(([k, v]) => [k, Math.round(v * 1000) / 1000]),
-      ),
-      residual_sd_log: Math.round(fit.residualSd * 1000) / 1000,
-      residual_factor: Math.round(Math.exp(fit.residualSd) * 100) / 100,
-      r_squared_with_category: Math.round(fit.rSquared * 1000) / 1000,
-      r_squared_tvl_only: Math.round(fit.rSquaredNoCategory * 1000) / 1000,
-      leave_one_out_validation: {
-        folds: fit.validation.folds,
-        median_abs_log_error: Math.round(fit.validation.medianAbsLogError * 1000) / 1000,
-        median_factor_error: Math.round(fit.validation.medianFactorError * 100) / 100,
-        share_within_2x: Math.round(fit.validation.within2x * 1000) / 1000,
-        share_within_3x: Math.round(fit.validation.within3x * 1000) / 1000,
-      },
-      interpretation:
-        "Weak model, stated plainly: TVL plus category explains only about 26% of the variance in log market cap, and the median held-out prediction is off by a factor of ~3.6. Implied values are order-of-magnitude estimates; the ranking mostly follows TVL with category tilts. Every board row carries its 1-sigma interval (x/divided by 7.37) so the uncertainty is visible.",
-    },
-    farm_assumptions: {
-      ...FARM_ASSUMPTIONS,
-      note: "Airdrop share 7.5% is the midpoint of the commonly quoted 5-10% range; it is an assumption, not a fact from the snapshot. Costs are $50 gas/bridge plus 5% APR opportunity cost on the deposit for 90 days ($123.29). Verdict thresholds: net >= $50/hr farm, >= $10/hr watch, else skip.",
-    },
-    verdict_counts: verdictCounts,
-    top_10: top10,
-    sensitivity_airdrop_share: top10.map((row) => {
-      const full = rows.find((r) => r.slug === row.slug);
-      const tvl = full?.tvl_usd ?? 0;
-      const implied = full?.implied_value_usd ?? 0;
-      return {
-        slug: row.slug,
-        net_usd_at_5pct: Math.round(farmEconomics(implied, tvl, 0.05).expectedNetUsd * 100) / 100,
-        net_usd_at_7_5pct: Math.round(farmEconomics(implied, tvl, 0.075).expectedNetUsd * 100) / 100,
-        net_usd_at_10pct: Math.round(farmEconomics(implied, tvl, 0.1).expectedNetUsd * 100) / 100,
-      };
-    }),
-    limitations: [
-      "The snapshot has no points/airdrop program data, so farm plans are templates from category + chains, not verified facts; every plan says to verify a program exists before depositing.",
-      "The value model is weak (see validation numbers above); implied values are order-of-magnitude and the board rank is mostly a TVL rank with category tilts.",
-      "Token status comes only from the snapshot fields (gecko_id, symbol, mcap_usd). A protocol whose token is missing from the snapshot would be wrongly treated as pre-token.",
-      "Dossier schema is my own (see note above); the vendor schema from vendor/makefun-board.ts was not used.",
-      "model_call scope is an open question (see README.md): this program makes no model calls.",
-      "Entry size cap (harness.max_entry_bytes) is not stated in requirements.json; the repo is kept small and does not vendor the snapshot.",
-    ],
-    reproducibility: {
-      command: "node main.ts --input <snapshot.json> --out out",
-      environment: "Node 22.18+ (built on v24.22.1), no dependencies, no network, no wall-clock, deterministic.",
-    },
-  };
-
   mkdirSync(outDir, { recursive: true });
   writeFileSync(join(outDir, "board.json"), JSON.stringify(boardJson, null, 2) + "\n", "utf8");
-  writeFileSync(join(outDir, "dossier.json"), JSON.stringify(dossierJson, null, 2) + "\n", "utf8");
 
-  // The grader's gate expects the dashboard and the screenshots in the
+  // The grader's gate reads the dashboard and the screenshots from the
   // output directory too: /output/dashboard/ (index.html, app.css,
   // app.js, data.js) and /output/screenshots/ (the PNGs). The dashboard
   // source files are copied from the repo; data.js is generated here
   // (the same payload --emit-dashboard-data writes next to the repo
-  // dashboard for a local run). The payload's source strings are
-  // shortened to drop the snapshot URL, so dashboard/ names no http(s)
-  // address; board.json and dossier.json keep the full source.
+  // dashboard for a local run). The payload carries the board only —
+  // the page loads the dossier from ../dossier.json when served over
+  // HTTP and never renders it — and its source string is shortened to
+  // drop the snapshot URL, so dashboard/ names no http(s) address;
+  // board.json keeps the full source.
   const repoRoot = fileURLToPath(new URL("./", import.meta.url));
   const outDashboardDir = join(outDir, "dashboard");
   mkdirSync(outDashboardDir, { recursive: true });
@@ -388,10 +284,8 @@ function main(): void {
     copyFileSync(join(repoRoot, "dashboard", f), join(outDashboardDir, f));
   }
   const payloadBoard = JSON.parse(JSON.stringify(boardJson)) as typeof boardJson;
-  const payloadDossier = JSON.parse(JSON.stringify(dossierJson)) as typeof dossierJson;
   payloadBoard.generated_from.source = "DefiLlama protocols (snapshot)";
-  payloadDossier.snapshot.source = "DefiLlama protocols (snapshot)";
-  const payload = `// Generated by main.ts. Do not edit by hand.\nwindow.__RADAR_DATA__ = ${JSON.stringify({ board: payloadBoard, dossier: payloadDossier })};\n`;
+  const payload = `// Generated by main.ts. Do not edit by hand.\nwindow.__RADAR_DATA__ = ${JSON.stringify({ board: payloadBoard })};\n`;
   writeFileSync(join(outDashboardDir, "data.js"), payload, "utf8");
   const outScreenshotsDir = join(outDir, "screenshots");
   mkdirSync(outScreenshotsDir, { recursive: true });
@@ -408,14 +302,25 @@ function main(): void {
     writeFileSync(join(dashboardDir, "data.js"), payload, "utf8");
   }
 
+  // The dossier is written last, with the vendored make.fun library
+  // (vendor/makefun-board.ts, unchanged): the scorer rebuilds it from
+  // this /output with the same caps and compares bytes, so dossier.json
+  // must be exactly what buildDossier writes.
+  const dossierBytes = buildDossier(outDir, {
+    text_max_bytes: 65_536,
+    screenshots: { max: 4, max_bytes: 524_288 },
+    dashboard: { max_files: 400, max_bytes: 4_194_304 },
+  });
+  writeFileSync(join(outDir, "dossier.json"), dossierBytes);
+
   console.log(
     `token-radar-01: ${snapshot.protocols.length} protocols, ${rows.length} eligible, ` +
       `${excludedWatchlist.length} excluded watchlist rows, board ${board.length} rows. ` +
       `Model: slope ${fit.slope.toFixed(3)}, R2 ${fit.rSquared.toFixed(3)}, ` +
       `LOO median factor error x${fit.validation.medianFactorError.toFixed(2)}. ` +
       `Top: ${rows[0]?.slug} ($${((rows[0]?.implied_value_usd ?? 0) / 1e6).toFixed(0)}M implied). ` +
-      `Wrote ${join(outDir, "board.json")}, ${join(outDir, "dossier.json")}, ` +
-      `${outDashboardDir}/ (4 files) and ${outScreenshotsDir}/ (${shotFiles.length} PNGs).`,
+      `Wrote ${join(outDir, "board.json")}, ${outDashboardDir}/ (4 files), ` +
+      `${outScreenshotsDir}/ (${shotFiles.length} PNGs) and ${join(outDir, "dossier.json")} (${dossierBytes.length} bytes, vendor buildDossier).`,
   );
 }
 

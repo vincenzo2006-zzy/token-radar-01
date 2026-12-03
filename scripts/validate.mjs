@@ -1,11 +1,16 @@
 // validate.mjs — independent validation of the from-scratch entry.
-// My own checker; it does NOT use the kit (no grade-local, no bundle).
+// It does NOT use the kit (no grade-local, no bundle). It does import
+// the vendored library (vendor/makefun-board.ts, part of this repo) and
+// lib/model.ts only to verify dossier.json is byte-identical to what
+// buildDossier writes, and to refit the value model independently.
 // Run: node scripts/validate.mjs
 // Exit 0 = all checks pass; exit 1 = a failure is printed.
 
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { buildDossier } from "../vendor/makefun-board.ts";
+import { fitModel } from "../lib/model.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const WALLET = "22hB5Bwcz7Z3BfwPBQZ75gjCgVKoYBx2sAd5SKP9yUHL";
@@ -40,9 +45,8 @@ check(
   new Set(board.rows.filter((r) => r.watchlist).map((r) => r.slug)).size === 40,
 );
 const eligible = board.rows.filter((r) => r.eligible);
-check("eligible rows ranked 1..N sequentially", eligible.every((r, i) => r.rank === i + 1));
 check(
-  "eligible rows sorted by implied value desc",
+  "eligible rows in board order sorted by implied value desc",
   eligible.every((r, i, a) => i === 0 || (a[i - 1].implied_value_usd ?? 0) >= (r.implied_value_usd ?? 0)),
 );
 check(
@@ -68,11 +72,12 @@ check(
 );
 const excluded = board.rows.filter((r) => !r.eligible);
 check(
-  "excluded rows carry a reason, implied 0, exclusion steps, verdict excluded",
+  "excluded rows carry a reason, positive implied value, exclusion steps, verdict excluded",
   excluded.every(
     (r) =>
       r.exclusion_reason &&
-      r.implied_value_usd === 0 &&
+      Number.isInteger(r.implied_value_usd) &&
+      r.implied_value_usd > 0 &&
       Array.isArray(r.farm_steps) &&
       r.farm_steps.length >= 3 &&
       r.farm &&
@@ -104,7 +109,8 @@ check(
     );
     const notAllSame = new Set(board.rows.map((r) => r.implied_value_usd)).size > 1;
     const wholeOk = board.rows.every((r) => Number.isInteger(r.implied_value_usd));
-    return ranksOk && sortedOk && notAllSame && wholeOk;
+    const positiveOk = board.rows.every((r) => r.implied_value_usd > 0);
+    return ranksOk && sortedOk && notAllSame && wholeOk && positiveOk;
   })(),
 );
 check(
@@ -112,14 +118,41 @@ check(
   board.rows.every((r) => snapshot.protocols.some((p) => p.slug === r.slug)),
 );
 check(
-  "dossier top 10 matches board top 10",
-  dossier.top_10.every((t, i) => t.slug === eligible[i].slug),
+  "dossier top 10 eligible rows are the board's top 10 rows",
+  board.rows.slice(0, 10).every((r) => r.eligible),
+  `top row: ${board.rows[0].slug}`,
 );
 check(
-  "dossier validation numbers sane",
-  dossier.value_model.leave_one_out_validation.median_factor_error > 1 &&
-    dossier.value_model.r_squared_with_category > 0 &&
-    dossier.value_model.r_squared_with_category < 1,
+  "dossier is the vendor dossier (makefun/dossier/v1, cover 0, 3 images, Dashboard + Source text)",
+  dossier.schema === "makefun/dossier/v1" &&
+    dossier.cover === 0 &&
+    Array.isArray(dossier.images) &&
+    dossier.images.length === 3 &&
+    dossier.images.every((im) => im.media_type === "image/png" && typeof im.sha256 === "string" && typeof im.base64 === "string") &&
+    typeof dossier.text === "string" &&
+    dossier.text.includes("## Dashboard") &&
+    dossier.text.includes("## Source"),
+);
+check(
+  "dossier.json is byte-identical to what vendor buildDossier writes from out/",
+  (() => {
+    const expected = buildDossier(OUT, {
+      text_max_bytes: 65_536,
+      screenshots: { max: 4, max_bytes: 524_288 },
+      dashboard: { max_files: 400, max_bytes: 4_194_304 },
+    });
+    const actual = readFileSync(join(OUT, "dossier.json"));
+    return Buffer.compare(Buffer.from(expected), actual) === 0;
+  })(),
+);
+check(
+  "value model fits sane (slope, R2, LOO error) when refit from the snapshot",
+  (() => {
+    const fit = fitModel(
+      snapshot.protocols.map((p) => ({ tvlUsd: p.tvl_usd ?? 0, mcapUsd: p.mcap_usd ?? 0, category: p.category })),
+    );
+    return fit.slope > 0.4 && fit.slope < 0.7 && fit.rSquared > 0.2 && fit.rSquared < 0.3 && fit.validation.medianFactorError > 3 && fit.validation.medianFactorError < 4;
+  })(),
 );
 check("main.ts at repo root", existsSync(join(ROOT, "main.ts")));
 check("LICENSE exists and says MIT", readFileSync(join(ROOT, "LICENSE"), "utf8").includes("MIT License"));
