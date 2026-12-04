@@ -3,9 +3,10 @@
 // Fitted on the protocols in the sealed snapshot that DO have a market cap:
 //   log(mcap) = intercept + slope * log(tvl) + chgCoef * chg7d
 //               + ageCoef * log1p(ageYears) + categoryAdjustment[category]
-// where chg7d is the protocol's 7-day TVL change clipped to [-0.5, 0.5]
-// (null in the snapshot counts as 0) and ageYears is the years since
-// DefiLlama began tracking it (null counts as 0). The three snapshot
+// where chg7d is the protocol's 7-day TVL change in per cent, divided by
+// 100 and clipped to [-0.5, 0.5] (null in the snapshot counts as 0) and
+// ageYears is the years since DefiLlama began tracking it (null counts
+// as 0). The three snapshot
 // figures are the ones the competition's own judging criterion 2 names:
 // TVL, seven-day growth, and how long the protocol has run with no
 // token. Category adjustments are shrunk toward zero by n / (n + 3) and
@@ -16,12 +17,12 @@
 // randomness, no wall-clock. The same input always produces the same fit.
 //
 // Honest limits (measured, not asserted): on this snapshot the model
-// explains only ~27% of the variance in log market cap (R^2 with the
+// explains only ~29% of the variance in log market cap (R^2 with the
 // category adjustment), and leave-one-out validation puts the median
-// prediction error at roughly x3.8. The 7-day growth and age features
+// prediction error at roughly x3.9. The 7-day growth and age features
 // were added for the criterion-2 alignment; measured on their own they
 // move the leave-one-out error by less than the noise (x3.63 without
-// them, x3.82 with them), so they are small tilts, not the model.
+// them, x3.89 with them), so they are small tilts, not the model.
 // Implied values are order-of-magnitude estimates. The dossier reports
 // the measured numbers; nothing here pretends the model is precise.
 
@@ -84,7 +85,7 @@ export function features(
   ageDays: number | null,
 ): [number, number, number, number] {
   const chg =
-    change7d == null ? 0 : Math.max(-0.5, Math.min(0.5, change7d));
+    change7d == null ? 0 : Math.max(-0.5, Math.min(0.5, change7d / 100));
   const ageYears =
     ageDays == null ? 0 : Math.max(0, ageDays) / 365.25;
   return [1, Math.log(tvlUsd), chg, Math.log1p(ageYears)];

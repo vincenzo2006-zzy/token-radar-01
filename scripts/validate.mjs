@@ -265,6 +265,12 @@ check(
 let totalBytes = 0;
 (function walkSize(dir) {
   for (const e of readdirSync(dir, { withFileTypes: true })) {
+    // .git is history, not entry: every entry's screenshots add ~730 KB
+    // of blobs to history, so counting it would fail this check forever
+    // no matter how small the entry is (the secret-scan walk above
+    // already skips .git for the same reason). The entry ships the
+    // tracked files (~800 KB); out/ is generated output, still counted.
+    if (e.name === ".git") continue;
     const p = join(dir, e.name);
     if (e.isDirectory()) walkSize(p);
     else totalBytes += statSync(p).size;

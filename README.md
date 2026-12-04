@@ -104,21 +104,21 @@ From `requirements.json` (`checks`, intake phase unless noted):
   4 excluded, e.g. USDD, USDT0: the token *is* the product).
   That leaves **200 plausible launches**, all on the board.
 - **Implied value**: log-log OLS fitted on the 128 protocols that *do*
-  have a market cap, `log(mcap) = a + b·log(tvl) + c·(7-day TVL change,
-  clipped to ±50%) + d·log1p(years since listing)` plus a shrunk category
+  have a market cap, `log(mcap) = a + b·log(tvl) + c·(7-day TVL change
+  in per cent ÷ 100, clipped to ±50%) + d·log1p(years since listing)` plus a shrunk category
   adjustment (n/(n+3) shrinkage, only for categories with ≥ 3 training
   rows). The three inputs are the ones the competition's judging
   criterion 2 names: TVL, seven-day growth, and how long the protocol
-  has run with no token. Fitted slope ≈ 0.52, R² ≈ 0.27 with the category
+  has run with no token. Fitted slope ≈ 0.53, R² ≈ 0.29 with the category
   adjustment.
   **Honest limit:** the model is weak — leave-one-out median error is
-  ×3.82, only 33% of predictions land within 2×. The growth and age
+  ×3.89, only 34% of predictions land within 2×. The growth and age
   features were added for the criterion-2 alignment; measured on their
   own they move the leave-one-out error by less than the noise (×3.63
-  without them, ×3.82 with them), so they are small tilts, not the
+  without them, ×3.89 with them), so they are small tilts, not the
   model. Implied values are order-of-magnitude estimates, and the
   ranking mostly follows TVL with category tilts. Every row carries its
-  1σ interval (×/÷ 7.37) so the uncertainty is visible, not hidden.
+  1σ interval (×/÷ 7.10) so the uncertainty is visible, not hidden.
 - **Farm economics** (stated assumptions, in `lib/farm.ts`): airdrop pool
   = 7.5% of implied value; user deposits $10,000 for 90 days; user share
   = deposit / TVL; costs = $50 gas/bridge + 5% APR opportunity cost
@@ -145,8 +145,13 @@ From `requirements.json` (`checks`, intake phase unless noted):
   anyway, because the competition's judging criterion 2 names them as
   the inputs an implied value should follow from (TVL, seven-day
   growth, time run with no token); their measured cost is small
-  (×3.82 with them vs ×3.63 without) and is reported honestly. Chain
+  (×3.89 with them vs ×3.63 without) and is reported honestly. Chain
   count stays out: it helps neither the error nor any stated criterion.
+  Note: with the 7-day change now correctly scaled (it is in per cent,
+  not a fraction — see the entry-6 note below), its fitted coefficient
+  is negative (−3.75), i.e. recent TVL growth predicts a *lower* launch
+  value in this fit; the LOO error is unchanged within noise, so this
+  is most likely noise, not signal, and it is reported as measured.
   The ranking's limit is the data, not the features.
 - **Dashboard**: besides the sortable/filterable board and the detail
   view, it shows the top 5 picks with their theses and a log-log scatter

@@ -153,7 +153,7 @@ function ageText(ageDays: number | null): string {
 
 function momentumText(change7d: number | null): string {
   if (change7d === null) return "no 7-day TVL change in the snapshot";
-  const pct = change7d * 100;
+  const pct = change7d;
   if (pct > 5) return `TVL rose ${pct.toFixed(1)}% in the last 7 days`;
   if (pct < -5) return `TVL fell ${Math.abs(pct).toFixed(1)}% in the last 7 days — check the program is still live`;
   return `TVL was roughly flat over the last 7 days (${pct >= 0 ? "+" : ""}${pct.toFixed(1)}%)`;
