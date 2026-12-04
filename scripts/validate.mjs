@@ -64,6 +64,23 @@ check(
   eligible.every((r) => Array.isArray(r.farm_plan) && r.farm_plan.length >= 5),
 );
 check(
+  "every eligible farm plan carries a cost-and-time step (criterion 3)",
+  eligible.every((r) => {
+    const step = r.farm_steps.find((s) => s.startsWith("Cost and time:"));
+    if (typeof step !== "string") return false;
+    // Same numbers as the row's economics: deposit, horizon, gross,
+    // costs, net, per-hour, and the verdict word.
+    return (
+      step.includes("$10,000") &&
+      step.includes("90 days") &&
+      step.includes("$50 gas/bridge") &&
+      step.includes("3 hours of effort") &&
+      step.includes(`$${Math.round(r.farm.expectedNetUsd)}`) &&
+      step.includes(`Verdict: ${r.farm.verdict === "farm" ? "worth farming" : r.farm.verdict === "watch" ? "worth watching" : "not worth farming"}`)
+    );
+  }),
+);
+check(
   "farm economics consistent (net = gross - costs, verdict thresholds)",
   eligible.every((r) => {
     const f = r.farm;

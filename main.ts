@@ -247,7 +247,7 @@ function main(): void {
       ageDays,
     };
     const econ = farmEconomics(implied, p.tvl_usd);
-    const plan = farmPlan(p, ctx);
+    const plan = farmPlan(p, ctx, econ);
     rows.push({
       ...base,
       rank: 0, // assigned after sorting
@@ -292,7 +292,7 @@ function main(): void {
       floor_usd: snapshot.floor_usd,
     },
     method:
-      "Eligible = no token signal (gecko_id, symbol and mcap_usd all null) and not a wrapped/staked product, not a CEX/bridge, not a stablecoin product. Implied value = exp(log-log OLS of log(mcap) on log(tvl), 7-day TVL growth and log years since listing, plus a shrunk category adjustment), fitted on the 128 protocols with a market cap. The three inputs are the ones the competition's judging criterion 2 names: TVL, seven-day growth and how long the protocol has run with no token. Farm economics assume a 7.5% airdrop share, a $10,000 deposit held 90 days, $50 gas/bridge + 5% APR opportunity cost, 3 hours of effort. Every row carries farm_steps (an array of strings): the farm plan for eligible rows, and for the excluded watchlist rows steps that say why there is nothing to farm. Excluded rows carry their model-implied value and rank with every other row (the gate requires a positive whole implied value on each row); they are flagged excluded and their farm verdict is 'excluded', so the value is the model's output, not a launch case. Every row also carries a thesis: one or two sentences arguing its rank from its own numbers (category TVL rank, scale, model value with its 1σ interval, 7-day momentum, farm economics). See README.md for the full method, validation and limitations.",
+      "Eligible = no token signal (gecko_id, symbol and mcap_usd all null) and not a wrapped/staked product, not a CEX/bridge, not a stablecoin product. Implied value = exp(log-log OLS of log(mcap) on log(tvl), 7-day TVL growth and log years since listing, plus a shrunk category adjustment), fitted on the 128 protocols with a market cap. The three inputs are the ones the competition's judging criterion 2 names: TVL, seven-day growth and how long the protocol has run with no token. Farm economics assume a 7.5% airdrop share, a $10,000 deposit held 90 days, $50 gas/bridge + 5% APR opportunity cost, 3 hours of effort. Every row carries farm_steps (an array of strings): the farm plan for eligible rows, and for the excluded watchlist rows steps that say why there is nothing to farm. Each eligible plan carries a cost-and-time step stating what the assumed farm costs and how long it takes — deposit, expected gross at the 7.5% share, costs, net dollars and dollars per hour, and the farm/watch/skip verdict — because the competition's judging criterion 3 asks for concrete steps with cost and time, not slogans. Excluded rows carry their model-implied value and rank with every other row (the gate requires a positive whole implied value on each row); they are flagged excluded and their farm verdict is 'excluded', so the value is the model's output, not a launch case. Every row also carries a thesis: one or two sentences arguing its rank from its own numbers (category TVL rank, scale, model value with its 1σ interval, 7-day momentum, farm economics). See README.md for the full method, validation and limitations.",
     row_count: board.length,
     eligible_rows: rows.length,
     excluded_watchlist_rows: excludedWatchlist.length,

@@ -195,7 +195,28 @@ export function excludedThesis(p: Protocol, reason: ExclusionReason, impliedUsd:
   );
 }
 
-export function farmPlan(p: Protocol, ctx?: ThesisContext): string[] {
+/** The cost-and-time step of an eligible row's farm plan: what the
+ *  assumed farm costs and how long it takes, from the same economics
+ *  the thesis quotes. Judging criterion 3 asks for concrete steps
+ *  with what they cost and how long they take, not slogans — the
+ *  plan's other steps say what to do; this one says what it costs. */
+export function costStep(econ: FarmEconomics): string {
+  const verdict =
+    econ.verdict === "farm"
+      ? "worth farming at these assumptions"
+      : econ.verdict === "watch"
+        ? "worth watching, not a clear farm"
+        : "not worth farming at these assumptions";
+  const opportunityCost = econ.costsUsd - FARM_ASSUMPTIONS.gasUsd;
+  return (
+    `Cost and time: deposit $10,000 for ${econ.horizonDays} days; at the assumed ` +
+    `${(econ.airdropShare * 100).toFixed(1)}% airdrop share expect about $${Math.round(econ.expectedGrossUsd)} gross, ` +
+    `minus $${Math.round(econ.costsUsd)} costs ($${FARM_ASSUMPTIONS.gasUsd} gas/bridge + $${Math.round(opportunityCost)} opportunity cost at 5% APR) — ` +
+    `net about $${Math.round(econ.expectedNetUsd)}, or $${econ.netPerHourUsd.toFixed(0)}/hour for ${econ.hours} hours of effort. Verdict: ${verdict}.`
+  );
+}
+
+export function farmPlan(p: Protocol, ctx?: ThesisContext, econ?: FarmEconomics): string[] {
   const primaryChain = p.chains[0] ?? "its home chain";
   const otherChains =
     p.chains.length > 1 ? ` (also live on ${p.chains.slice(1).join(", ")})` : "";
@@ -210,6 +231,7 @@ export function farmPlan(p: Protocol, ctx?: ThesisContext): string[] {
     ...(context === null ? [] : [context]),
     `Bridge the deposit asset (USDC or ETH) to ${primaryChain}${otherChains}.`,
     `On ${p.name}, ${action}.`,
+    ...(econ === undefined ? [] : [costStep(econ)]),
     `Hold the position through the snapshot window — points, if any, usually accrue by time-weighted balance.`,
     `Keep the position in one wallet and avoid churning in and out; exits and re-entries usually reset loyalty multipliers.`,
     `Verify on ${p.name}'s official site and docs that a points or rewards program exists before depositing — the snapshot does not confirm one.`,

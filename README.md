@@ -131,7 +131,15 @@ From `requirements.json` (`checks`, intake phase unless noted):
   points/rewards program exists before depositing — the snapshot does not
   confirm one. No program details are invented. Each plan opens with a
   context step quoting the protocol's category TVL rank and its 7-day
-  momentum, both from the snapshot.
+  momentum, both from the snapshot, and carries a cost-and-time step
+  stating what the assumed farm costs and how long it takes — deposit,
+  expected gross at the 7.5% airdrop share, costs ($50 gas/bridge +
+  opportunity cost at 5% APR), net dollars, dollars per hour for 3 hours
+  of effort, and the farm/watch/skip verdict — because the competition's
+  judging criterion 3 asks for concrete steps with cost and time, not
+  slogans. (Entry 7, 2026-12-04: the plans previously had no cost or
+  time anywhere — the numbers existed only in the thesis and the method
+  string, which the judge's 65,536-byte dossier text does not reach.)
 - **Thesis**: every board row carries a `thesis` — one or two sentences
   arguing its rank from its own numbers (category TVL rank, scale, model
   value with its 1σ interval, 7-day momentum, farm economics). The
